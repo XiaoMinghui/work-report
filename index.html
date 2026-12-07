@@ -1005,15 +1005,37 @@ function isDateISO(iso) {
   return /^(?!0000)\d{4}-\d{2}-\d{2}$/.test(iso) && toDateISO(new Date(`${iso}T12:00:00`)) === iso;
 }
 
+function hasPriorityItems(items) {
+  return items.some((item) => item.trim());
+}
+
+function shouldInheritPriorities(data) {
+  return !data.prioritiesEdited && !hasPriorityItems(data.s2);
+}
+
+function previousPriorityDate(reports, before) {
+  let latest = '';
+  for (const [date, { data }] of Object.entries(reports)) {
+    if (date < before && date > latest && hasPriorityItems(data.s2)) latest = date;
+  }
+  return latest;
+}
+
+function priorityItemsAt(reports, date) {
+  return reports[date]?.data.s2.filter((item) => item.trim());
+}
+
 function readReportRecord(raw) {
   try {
     const record = typeof raw === 'string' ? JSON.parse(raw) : raw;
     const updatedAt = Date.parse(record?.updatedAt);
     if (!record?.data || !Number.isFinite(updatedAt)) return null;
-    const { name, s1, s2, s3, s4 } = record.data;
+    const { name, s1, s2, s3, s4, prioritiesEdited } = record.data;
     if (![name, s1, s3].every((value) => typeof value === 'string')) return null;
     if (![s2, s4].every((items) => Array.isArray(items) && items.every((item) => typeof item === 'string'))) return null;
-    return { data: { name, s1, s2, s3, s4 }, updatedAt: new Date(updatedAt).toISOString() };
+    const data = { name, s1, s2, s3, s4 };
+    if (prioritiesEdited === true) data.prioritiesEdited = true;
+    return { data, updatedAt: new Date(updatedAt).toISOString() };
   } catch {
     return null;
   }
@@ -1101,9 +1123,11 @@ function useReportHistory(initialDate, legacyUpdatedAt) {
     return () => window.removeEventListener('storage', syncTab);
   }, [applyRecord]);
 
-  const editReport = (date, field, value) => {
+  const editReport = (date, field, value, inheritedPriorities) => {
     const previous = latest.current[date];
     const data = { ...(previous?.data || { ...EMPTY_REPORT, name: defaultName }), [field]: value };
+    if (field === 's2') data.prioritiesEdited = true;
+    else if (inheritedPriorities && shouldInheritPriorities(data)) data.s2 = inheritedPriorities;
     const previousTime = previous ? Date.parse(previous.updatedAt) + 1 : 0;
     const updatedAt = new Date(Math.max(Date.now(), previousTime)).toISOString();
     if (saveRecord(date, { data, updatedAt }) && field === 'name') {
@@ -1141,7 +1165,7 @@ function isInReportRange(date, { start, end }) {
   return date >= start && date <= end;
 }
 
-async function downloadReportWorkbook(entries, range) {
+async function downloadReportWorkbook(entries, range, history) {
   const excel = window.ExcelJS ?? await new Promise((resolve, reject) => {
     const script = document.createElement('script');
     script.src = 'assets/js/exceljs.min.js';
@@ -1168,7 +1192,8 @@ async function downloadReportWorkbook(entries, range) {
   sheet.getColumn(1).numFmt = 'yyyy-mm-dd';
   for (const [date, { data }] of entries) {
     const excelDate = date >= '1900-03-01' ? new Date(`${date}T00:00:00Z`) : date;
-    const priorities = data.s2.filter((item) => item.trim()).join('\n');
+    const previousDate = shouldInheritPriorities(data) ? previousPriorityDate(history, date) : '';
+    const priorities = (priorityItemsAt(history, previousDate) || data.s2).filter((item) => item.trim()).join('\n');
     const dailyWork = data.s4.filter((item) => item.trim()).map((item, index) => `${index + 1}. ${item}`).join('\n');
     sheet.addRow([excelDate, data.name, data.s1, priorities, data.s3, dailyWork]);
   }
@@ -1230,7 +1255,7 @@ function ReportExport({ reports, savedDates, loadRecords }) {
         setMessage('所选日期内没有日报记录');
         return;
       }
-      await downloadReportWorkbook(entries, range);
+      await downloadReportWorkbook(entries, range, source);
       dialog.current.close();
     } catch {
       setMessage('Excel 文件生成失败，请重试');
@@ -1284,11 +1309,21 @@ async function fetchCloudReport(pin, date, minimumVersion, signal) {
   return record;
 }
 
+function missingPriorityDate(dates, reports, before, previousDate) {
+  let missing = '';
+  for (const [date, version] of Object.entries(dates || {})) {
+    if (date < before && date >= previousDate && date > missing && version > (reports[date]?.updatedAt || '')) {
+      missing = date;
+    }
+  }
+  return missing;
+}
+
 async function loadCloudExport(pin, initialDate, reports, range) {
   const signal = typeof AbortSignal.timeout === 'function' ? AbortSignal.timeout(30000) : undefined;
   const { dates, legacy } = await fetchCloudIndex(pin, signal);
   const records = { ...reports };
-  if (legacy && isInReportRange(initialDate, range) && legacy.updatedAt > (records[initialDate]?.updatedAt || '')) {
+  if (legacy && legacy.updatedAt > (records[initialDate]?.updatedAt || '')) {
     records[initialDate] = legacy;
   }
   const missing = Object.entries(dates).filter(([date, version]) =>
@@ -1299,14 +1334,32 @@ async function loadCloudExport(pin, initialDate, reports, range) {
       records[date] = await fetchCloudReport(pin, date, version, signal);
     }));
   }
+  const exportDates = Object.keys(records).filter((date) => isInReportRange(date, range)).sort();
+  for (const date of exportDates) {
+    const { data } = records[date];
+    if (hasPriorityItems(data.s2)) break;
+    if (!shouldInheritPriorities(data)) continue;
+    let previousDate = previousPriorityDate(records, date);
+    let missingDate = missingPriorityDate(dates, records, date, previousDate);
+    while (missingDate) {
+      records[missingDate] = await fetchCloudReport(pin, missingDate, dates[missingDate], signal);
+      previousDate = previousPriorityDate(records, date);
+      missingDate = missingPriorityDate(dates, records, date, previousDate);
+    }
+    break;
+  }
   return records;
 }
 
-function useCloudHistory({ syncPin, initialDate, reportDate, reports, saveRecord, setSyncStatus, attempt }) {
+function useCloudHistory({ syncPin, initialDate, reportDate, reports, previousDate, saveRecord, setSyncStatus, attempt }) {
   const [cloud, setCloud] = useState(null);
+  const [failedPriorityRead, setFailedPriorityRead] = useState('');
   const cloudDates = cloud?.pin === syncPin ? cloud.dates : null;
   const remoteVersion = cloudDates?.[reportDate];
   const loadingReport = Boolean(remoteVersion && remoteVersion > (reports[reportDate]?.updatedAt || ''));
+  const priorityDate = !loadingReport && previousDate !== null ? missingPriorityDate(cloudDates, reports, reportDate, previousDate) : '';
+  const priorityVersion = cloudDates?.[priorityDate];
+  const priorityLoadFailed = Boolean(priorityDate && failedPriorityRead === priorityDate);
 
   const rememberVersion = useCallback((pin, date, updatedAt) => {
     setCloud((current) => {
@@ -1358,6 +1411,25 @@ function useCloudHistory({ syncPin, initialDate, reportDate, reports, saveRecord
   }, [syncPin, reportDate, remoteVersion, loadingReport, saveRecord, rememberVersion, setSyncStatus]);
 
   useEffect(() => {
+    if (!priorityDate) return;
+    const controller = new AbortController();
+    const { signal } = controller;
+    setFailedPriorityRead('');
+    const readPrevious = async () => {
+      try {
+        const record = await fetchCloudReport(syncPin, priorityDate, priorityVersion, signal);
+        if (signal.aborted) return;
+        saveRecord(priorityDate, record);
+        rememberVersion(syncPin, priorityDate, record.updatedAt);
+      } catch {
+        if (!signal.aborted) setFailedPriorityRead(priorityDate);
+      }
+    };
+    readPrevious();
+    return () => controller.abort();
+  }, [syncPin, priorityDate, priorityVersion, saveRecord, rememberVersion, attempt]);
+
+  useEffect(() => {
     if (!syncPin || !cloudDates) return;
     const pending = Object.entries(reports).find(([date, record]) => record.updatedAt > (cloudDates[date] || ''));
     if (!pending) return;
@@ -1393,27 +1465,37 @@ function useCloudHistory({ syncPin, initialDate, reportDate, reports, saveRecord
     return () => { clearTimeout(timer); controller.abort(); };
   }, [syncPin, cloudDates, reports, saveRecord, rememberVersion, setSyncStatus]);
 
-  return { cloudDates, loadingReport };
+  return { cloudDates, loadingReport, priorityDate, priorityLoadFailed };
 }
 
 function App() {
   const [initialDate] = useState(toDateISO);
   const [reportDate, setReportDate] = useState(initialDate);
   const { reports, defaultName, failedDates, editReport, saveRecord } = useReportHistory(initialDate, loadCachedText(STORAGE_KEY_UPDATED, ''));
-  const { name, s1, s2, s3, s4 } = reports[reportDate]?.data || { ...EMPTY_REPORT, name: defaultName };
+  const data = reports[reportDate]?.data || { ...EMPTY_REPORT, name: defaultName };
+  const { name, s1, s3, s4 } = data;
+  const previousDate = shouldInheritPriorities(data) ? previousPriorityDate(reports, reportDate) : null;
+  const inheritedPriorities = priorityItemsAt(reports, previousDate);
+  const s2 = inheritedPriorities || data.s2;
   const saveFailed = failedDates.has(reportDate);
   const [copied, setCopied] = useState(false);
   const [syncPin, setSyncPin] = useState(() => loadCachedText(STORAGE_KEY_PIN, ''));
   const [pinInput, setPinInput] = useState('');
   const [syncStatus, setSyncStatus] = useState('idle');
   const [syncAttempt, setSyncAttempt] = useState(0);
-  const { cloudDates, loadingReport } = useCloudHistory({ syncPin, initialDate, reportDate, reports, saveRecord, setSyncStatus, attempt: syncAttempt });
+  const { cloudDates, loadingReport, priorityDate, priorityLoadFailed } = useCloudHistory({
+    syncPin, initialDate, reportDate, reports, previousDate, saveRecord, setSyncStatus, attempt: syncAttempt,
+  });
+  const checkingPriorities = !loadingReport && previousDate !== null && Boolean(
+    (syncPin && !cloudDates && syncStatus !== 'error') || (priorityDate && !priorityLoadFailed),
+  );
   const loadFailed = loadingReport && syncStatus === 'error';
   const savedDates = useMemo(() => new Set([...Object.keys(reports), ...Object.keys(cloudDates || {})]), [reports, cloudDates]);
   const loadExportRecords = syncPin ? (range) => loadCloudExport(syncPin, initialDate, reports, range) : undefined;
   const retrySync = () => setSyncAttempt((previous) => previous + 1);
   const editField = (field, value) => {
-    if (!loadingReport) editReport(reportDate, field, value);
+    if (loadingReport || (field === 's2' && checkingPriorities)) return;
+    editReport(reportDate, field, value, priorityDate || checkingPriorities ? null : inheritedPriorities);
   };
   const setS2 = (value) => editField('s2', value);
   const setS4 = (value) => editField('s4', value);
@@ -1551,17 +1633,20 @@ function App() {
               <div className="section-block">
                 <Card pattern="app-yellow" className="section-card-scroll">
                   <div className="section-label">二、重点工作事项</div>
-                  <div className="item-list scrollable-list s2-grid">
+                  {priorityLoadFailed && <div className="item-list-empty" role="status">
+                    读取上次重点事项失败 <Button type="text" size="small" onClick={retrySync}>重试</Button>
+                  </div>}
+                  <div className="item-list scrollable-list s2-grid" aria-busy={checkingPriorities}>
                     {s2.length === 0 ? (
-                      <div className="item-list-empty s2-grid-empty">暂无项目，请点击下方添加</div>
+                      <div className="item-list-empty s2-grid-empty">{checkingPriorities ? '正在读取上次重点事项…' : '暂无项目，请点击下方添加'}</div>
                     ) : s2.map((item, i) => (
                       <div className="s2-grid-slot" key={i}>
-                        <Input size="middle" placeholder={`项目 ${i + 1}`} value={item} onChange={(e) => updS2(i, e.target.value)} />
-                        <Button type="text" size="small" onClick={() => setS2(s2.filter((_, j) => j !== i))} aria-label="删除"><ItemIcon item={490} size={28} /></Button>
+                        <Input size="middle" placeholder={`项目 ${i + 1}`} value={item} disabled={checkingPriorities} onChange={(e) => updS2(i, e.target.value)} />
+                        <Button type="text" size="small" disabled={checkingPriorities} onClick={() => setS2(s2.filter((_, j) => j !== i))} aria-label="删除"><ItemIcon item={490} size={28} /></Button>
                       </div>
                     ))}
                   </div>
-                  <div className="list-actions"><Button type="dashed" size="middle" onClick={addS2}>+ 添加项目</Button></div>
+                  <div className="list-actions"><Button type="dashed" size="middle" disabled={checkingPriorities} onClick={addS2}>+ 添加项目</Button></div>
                 </Card>
               </div>
 
@@ -1623,7 +1708,7 @@ function App() {
             </div>
             <div className="output-actions">
               <Tooltip title="复制后粘贴到微信群即可" placement="top">
-                <Button type="primary" size="large" block disabled={loadingReport} onClick={copy}><Icon name="copy" size={16} color="#794f27" /> 一键复制</Button>
+                <Button type="primary" size="large" block disabled={loadingReport || checkingPriorities} onClick={copy}><Icon name="copy" size={16} color="#794f27" /> 一键复制</Button>
               </Tooltip>
               <span className={`copy-tip ${copied ? 'show' : ''}`}>已复制到剪贴板</span>
             </div>
