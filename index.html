@@ -1408,6 +1408,7 @@ function App() {
   const [syncStatus, setSyncStatus] = useState('idle');
   const [syncAttempt, setSyncAttempt] = useState(0);
   const { cloudDates, loadingReport } = useCloudHistory({ syncPin, initialDate, reportDate, reports, saveRecord, setSyncStatus, attempt: syncAttempt });
+  const loadFailed = loadingReport && syncStatus === 'error';
   const savedDates = useMemo(() => new Set([...Object.keys(reports), ...Object.keys(cloudDates || {})]), [reports, cloudDates]);
   const loadExportRecords = syncPin ? (range) => loadCloudExport(syncPin, initialDate, reports, range) : undefined;
   const retrySync = () => setSyncAttempt((previous) => previous + 1);
@@ -1500,11 +1501,10 @@ function App() {
             <div className="basic-row">
               <DateInput value={reportDate} onChange={selectDate} savedDates={savedDates} />
               <Input size="middle" placeholder="请输入姓名" value={name} onChange={(e) => editField('name', e.target.value)} allowClear disabled={loadingReport} />
-              <span role="status" className={`report-save-status${saveFailed || (loadingReport && syncStatus === 'error') ? ' report-save-status--error' : ''}`}>
-                {loadingReport ? (syncStatus === 'error' ? '日报加载失败' : '正在加载云端日报…') :
-                  saveFailed ? '本机保存失败，内容暂留在当前页面' : reports[reportDate] ? '已自动保存到本机' : '编辑后自动保存'}
-                {loadingReport && syncStatus === 'error' && <Button type="text" size="small" onClick={retrySync}>重试</Button>}
-              </span>
+              {(saveFailed || loadingReport) && <span role="status" className={`report-save-status${saveFailed || loadFailed ? ' report-save-status--error' : ''}`}>
+                {loadingReport ? (loadFailed ? '日报加载失败' : '正在加载云端日报…') : '本机保存失败，内容暂留在当前页面'}
+                {loadFailed && <Button type="text" size="small" onClick={retrySync}>重试</Button>}
+              </span>}
             </div>
             <fieldset className="report-editor" disabled={loadingReport} aria-label="日报内容">
               <div className="section-block">
