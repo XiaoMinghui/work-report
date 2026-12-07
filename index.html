@@ -104,18 +104,46 @@ html,#root{min-height:100%}
 .page .animal-btn--middle{height:42px;padding:0 24px;font-size:16.8px}
 .page .animal-btn--small{height:34px;padding:0 18px;font-size:14.4px}
 .page .animal-btn--large{height:58px;padding:0 28px;font-size:19.2px}
-.page .animal-input-affix--date{position:relative}
-.page .animal-input-affix--date .animal-input-field{color:var(--text-body);padding-right:40px}
-.page .animal-input-affix--date .animal-input-field::-webkit-calendar-picker-indicator{opacity:0;width:0;height:0;position:absolute;pointer-events:none}
-.page .animal-input-date-trigger{position:absolute;right:12px;top:50%;transform:translateY(-50%);border:none;background:transparent;padding:0;display:flex;align-items:center;cursor:pointer;line-height:0}
-.page .animal-input-date-trigger .animal-item-icon{width:24px;height:24px}
+.report-date{position:relative;min-width:0}
+.report-date-trigger{justify-content:space-between;font-family:inherit;text-align:left;cursor:pointer}
+.report-date-trigger[aria-expanded="true"],.report-date-trigger:focus-visible{border-color:var(--focus-yellow);outline:none;box-shadow:0 0 0 3px rgba(255,204,0,0.15)}
+.report-calendar{position:absolute;top:calc(100% + 8px);left:0;z-index:110;width:min(320px,calc(100vw - 56px));padding:12px;background:var(--bg-content);border:2px solid var(--border);border-radius:var(--r-lg);box-shadow:0 4px 0 #c4b89e,0 8px 22px rgba(61,52,40,0.20)}
+.report-calendar-header{display:flex;align-items:center;justify-content:space-between;gap:4px;padding:3px 4px;background:#e3edca;border-radius:var(--r-pill)}
+.report-calendar button{border:0;background:transparent;color:var(--text-body);font:inherit;cursor:pointer}
+.report-calendar button:focus-visible{outline:2px solid var(--text);outline-offset:-2px}
+.report-calendar button:hover{background:#ffe99b;color:var(--text)}
+.report-calendar .report-calendar-nav{flex:none;width:34px;height:34px;border-radius:50%;background:#f9f6e7;font:700 24px/1 system-ui,sans-serif;color:var(--text)}
+.report-calendar .report-calendar-heading{flex:1;min-height:34px;border-radius:var(--r-pill);font-size:15px;font-weight:800;color:var(--text)}
+.report-calendar-grid{margin-top:8px}
+.report-calendar-row{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:2px}
+.report-calendar-weekday{text-align:center;font-size:12px;font-weight:700;padding:3px 0}
+.report-calendar .report-calendar-day{position:relative;width:100%;height:34px;border-radius:var(--r-sm);font-size:14px;font-weight:700;font-variant-numeric:tabular-nums}
+.report-calendar .report-calendar-day--other{color:#817560}
+.report-calendar .report-calendar-day[aria-current="date"]{box-shadow:inset 0 0 0 2px #83b478}
+.report-calendar .report-calendar-day--selected,.report-calendar .report-calendar-month--selected{background:#f7d36f;color:var(--text)}
+.report-calendar-dot{display:inline-block;width:6px;height:6px;border-radius:50%;background:#4b813e;flex:none}
+.report-calendar-day .report-calendar-dot{position:absolute;bottom:3px;left:50%;transform:translateX(-50%)}
+.report-calendar-months{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;margin:10px 0}
+.report-calendar .report-calendar-month{min-height:38px;border-radius:var(--r-sm);font-weight:700}
+.report-calendar-footer{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:8px;padding-top:8px;border-top:2px dashed var(--border)}
+.report-calendar-legend{display:flex;align-items:center;gap:6px;padding-left:4px;font-size:12px}
+.report-calendar .report-calendar-today{min-height:30px;padding:0 14px;border-radius:var(--r-pill);background:#e3edca;font-size:13px;font-weight:700}
+.report-save-status{justify-self:start;grid-column:1/-1;margin-top:-2px;padding:2px 10px;border-radius:var(--r-pill);background:var(--bg-content);font-size:12px}
+.report-save-status--error{color:#9a302c}
+.report-editor{display:contents}
 @media (max-width:900px){
   body{padding:14px 18px 28px}
   .page{max-width:none}
-  .page-main{grid-template-columns:1fr;gap:16px}
-  .basic-row{grid-template-columns:1fr}
+  .page-main{grid-template-columns:minmax(0,1fr);gap:16px}
+  .basic-row{grid-template-columns:minmax(0,1fr)}
   .s2-grid{grid-template-columns:1fr}
   .preview-area{min-height:280px}
+}
+@media (max-width:420px){
+  .page-top{--ribbon-font-size:clamp(22px,7.2vw,28px)}
+  .page .animal-time{padding:12px 16px;gap:12px}
+  .page .animal-time-date{padding-right:12px}
+  .page .animal-time-clock{font-size:32px}
 }
 @keyframes bgScroll{0%{background-position:100% 0}100%{background-position:0 100%}}
 @keyframes btn-loading{to{background-position:-28.28px 0}}
@@ -422,7 +450,7 @@ html,#root{min-height:100%}
 </svg>
 <div id="root"></div>
 <script type="text/babel" data-presets="react,typescript">
-const { useState, useEffect, useRef, useCallback, useMemo, Fragment, Children, isValidElement, cloneElement } = React;
+const { useState, useEffect, useLayoutEffect, useId, useRef, useCallback, useMemo, Fragment, Children, isValidElement, cloneElement } = React;
 
 const ICONS = {
   'arrow-down': (p) => <svg viewBox="0 0 16 16" width={p.size} height={p.size} fill="none" stroke={p.color} strokeWidth="2"><path d="M4 6l4 4 4-4"/></svg>,
@@ -455,36 +483,164 @@ function Button({ type = 'default', size = 'middle', loading, disabled, ghost, b
   return <button type="button" className={cls} disabled={disabled || loading} onClick={onClick} {...rest}>{children}</button>;
 }
 
-function DateInput({ value, onChange, size = 'middle', className = '' }) {
-  const ref = useRef(null);
-  const openPicker = () => {
-    const el = ref.current;
-    if (!el || el.disabled) return;
-    if (typeof el.showPicker === 'function') el.showPicker();
-    else { el.focus(); el.click(); }
+const WEEKDAYS = ['一', '二', '三', '四', '五', '六', '日'];
+
+function shiftDays(date, days) {
+  const next = new Date(date);
+  next.setDate(next.getDate() + days);
+  return next;
+}
+
+function shiftMonths(date, months) {
+  const first = shiftDays(date, 1 - date.getDate());
+  first.setMonth(first.getMonth() + months);
+  const nextMonth = new Date(first);
+  nextMonth.setMonth(first.getMonth() + 1);
+  const lastDay = shiftDays(nextMonth, -1).getDate();
+  return shiftDays(first, Math.min(date.getDate(), lastDay) - 1);
+}
+
+function DateInput({ value, onChange, savedDates }) {
+  const panelId = useId();
+  const wrapper = useRef(null);
+  const trigger = useRef(null);
+  const activeDay = useRef(null);
+  const activeMonth = useRef(null);
+  const moveFocus = useRef(false);
+  const [open, setOpen] = useState(false);
+  const [showMonths, setShowMonths] = useState(false);
+  const [cursor, setCursor] = useState(value);
+  const current = new Date(`${cursor}T12:00:00`);
+  const year = current.getFullYear();
+  const month = current.getMonth();
+  const first = shiftDays(current, 1 - current.getDate());
+  const start = shiftDays(first, -((first.getDay() + 6) % 7));
+  const today = toDateISO();
+
+  useLayoutEffect(() => {
+    if (!open || !moveFocus.current) return;
+    moveFocus.current = false;
+    (showMonths ? activeMonth.current : activeDay.current)?.focus({ preventScroll: true });
+  }, [open, cursor, showMonths]);
+
+  useEffect(() => {
+    if (!open) return;
+    const onPointerDown = (event) => {
+      if (!wrapper.current?.contains(event.target)) setOpen(false);
+    };
+    document.addEventListener('pointerdown', onPointerDown);
+    return () => document.removeEventListener('pointerdown', onPointerDown);
+  }, [open]);
+
+  const close = () => {
+    setOpen(false);
+    trigger.current.focus({ preventScroll: true });
   };
+
+  const select = (iso) => {
+    onChange(iso);
+    close();
+  };
+
+  const navigate = (date, focusDay = false) => {
+    const iso = toDateISO(date);
+    if (iso === cursor || !isDateISO(iso)) return;
+    moveFocus.current = focusDay;
+    setCursor(iso);
+  };
+
+  const navigateDays = (event, date) => {
+    let next;
+    switch (event.key) {
+      case 'ArrowLeft': next = shiftDays(date, -1); break;
+      case 'ArrowRight': next = shiftDays(date, 1); break;
+      case 'ArrowUp': next = shiftDays(date, -7); break;
+      case 'ArrowDown': next = shiftDays(date, 7); break;
+      case 'Home': next = shiftDays(date, -((date.getDay() + 6) % 7)); break;
+      case 'End': next = shiftDays(date, (7 - date.getDay()) % 7); break;
+      case 'PageUp': next = shiftMonths(date, event.shiftKey ? -12 : -1); break;
+      case 'PageDown': next = shiftMonths(date, event.shiftKey ? 12 : 1); break;
+      default: return;
+    }
+    event.preventDefault();
+    navigate(next, true);
+  };
+
   return (
-    <div className={`animal-input-wrap ${className}`}>
-      <div className={`animal-input-affix animal-input-affix--${size} animal-input-affix--date`}>
-        <input ref={ref} className="animal-input-field" type="date" value={value} onChange={onChange} />
-        <button type="button" className="animal-input-date-trigger" onClick={openPicker} aria-label="选择日期">
-          <ItemIcon item={477} size={24} />
-        </button>
-      </div>
+    <div className="report-date" ref={wrapper}
+      onBlur={(event) => {
+        if (event.relatedTarget && !wrapper.current.contains(event.relatedTarget)) setOpen(false);
+      }}
+      onKeyDown={(event) => {
+        if (open && event.key === 'Escape') { event.stopPropagation(); close(); }
+      }}>
+      <button type="button" ref={trigger} className="animal-input-affix animal-input-affix--middle report-date-trigger"
+        aria-label={`选择日报日期，${formatDateISO(value)}`} aria-haspopup="dialog" aria-expanded={open} aria-controls={open ? panelId : undefined}
+        onClick={() => {
+          if (open) { close(); return; }
+          moveFocus.current = true;
+          setCursor(value);
+          setShowMonths(false);
+          setOpen(true);
+        }}>
+        {value.replaceAll('-', '/')}
+        <ItemIcon item={477} size={24} />
+      </button>
+      {open && <div id={panelId} className="report-calendar" role="dialog" aria-label="选择日报日期">
+        <div className="report-calendar-header">
+          <button className="report-calendar-nav" type="button" aria-label={showMonths ? '上一年' : '上个月'} onClick={() => navigate(shiftMonths(current, showMonths ? -12 : -1))}>‹</button>
+          <button className="report-calendar-heading" type="button" aria-label={showMonths ? `${year}年，返回日期` : `${year}年${month + 1}月，选择月份`}
+            onClick={() => { moveFocus.current = true; setShowMonths(!showMonths); }}>
+            {showMonths ? `${year}年` : `${year}年${month + 1}月 ▾`}
+          </button>
+          <button className="report-calendar-nav" type="button" aria-label={showMonths ? '下一年' : '下个月'} onClick={() => navigate(shiftMonths(current, showMonths ? 12 : 1))}>›</button>
+        </div>
+        {showMonths ? <div className="report-calendar-months" aria-label={`${year}年的月份`}>
+          {Array.from({ length: 12 }, (_, index) => <button type="button" key={index}
+            ref={index === month ? activeMonth : null} className={`report-calendar-month${index === month ? ' report-calendar-month--selected' : ''}`}
+            onClick={() => { moveFocus.current = true; setCursor(toDateISO(shiftMonths(current, index - month))); setShowMonths(false); }}>
+            {index + 1}月
+          </button>)}
+        </div> : <div className="report-calendar-grid" role="grid" aria-label={`${year}年${month + 1}月`}>
+          <div className="report-calendar-row" role="row">
+            {WEEKDAYS.map((day) => <span key={day} className="report-calendar-weekday" role="columnheader" aria-label={`星期${day}`}>{day}</span>)}
+          </div>
+          {Array.from({ length: 6 }, (_, week) => <div className="report-calendar-row" key={week} role="row">
+            {WEEKDAYS.map((_, index) => {
+              const date = shiftDays(start, week * 7 + index);
+              const iso = toDateISO(date);
+              const saved = savedDates.has(iso);
+              const selected = value === iso;
+              const dayClass = ['report-calendar-day', date.getMonth() !== month && 'report-calendar-day--other', selected && 'report-calendar-day--selected'].filter(Boolean).join(' ');
+              return <div key={iso} role="gridcell" aria-selected={selected}>
+                <button type="button" className={dayClass} ref={cursor === iso ? activeDay : null} tabIndex={cursor === iso ? 0 : -1}
+                  disabled={!isDateISO(iso)} aria-label={`${formatDateISO(iso)}${saved ? '，已有日报' : ''}`} aria-current={iso === today ? 'date' : undefined}
+                  onKeyDown={(event) => navigateDays(event, date)} onClick={() => select(iso)}>
+                  {date.getDate()}
+                  {saved && <span className="report-calendar-dot" aria-hidden="true" />}
+                </button>
+              </div>;
+            })}
+          </div>)}
+        </div>}
+        <div className="report-calendar-footer">
+          <span className="report-calendar-legend"><span className="report-calendar-dot" aria-hidden="true" />已有日报</span>
+          <button type="button" className="report-calendar-today" onClick={() => select(toDateISO())}>今天</button>
+        </div>
+      </div>}
     </div>
   );
 }
 
-function Input({ size = 'middle', value, defaultValue, onChange, onPressEnter, placeholder, disabled, readOnly, shadow = false, status, prefix, suffix, allowClear, label, rows, autoGrow = false, type = 'text', className = '' }) {
+function Input({ size = 'middle', value, defaultValue, onChange, placeholder, disabled, readOnly, shadow = false, status, prefix, suffix, allowClear, label, rows, autoGrow = false, type = 'text', className = '' }) {
   const [inner, setInner] = useState(defaultValue || '');
   const val = value !== undefined ? value : inner;
   const setVal = (v) => { if (value === undefined) setInner(v); onChange && onChange({ target: { value: v } }); };
-  const isTextarea = autoGrow || rows != null;
-  const textareaAffix = autoGrow ? 'animal-input-affix--auto-grow' : 'animal-input-affix--textarea';
-  const affixCls = ['animal-input-affix', `animal-input-affix--${size}`, type === 'date' && 'animal-input-affix--date', shadow && 'animal-input-affix--shadow', status === 'error' && 'animal-input-affix--error', status === 'warning' && 'animal-input-affix--warning', disabled && 'animal-input-affix--disabled', isTextarea && textareaAffix].filter(Boolean).join(' ');
-  const field = isTextarea
+  const textareaVariant = autoGrow ? 'auto-grow' : rows != null ? 'textarea' : '';
+  const affixCls = ['animal-input-affix', `animal-input-affix--${size}`, shadow && 'animal-input-affix--shadow', status === 'error' && 'animal-input-affix--error', status === 'warning' && 'animal-input-affix--warning', disabled && 'animal-input-affix--disabled', textareaVariant && `animal-input-affix--${textareaVariant}`].filter(Boolean).join(' ');
+  const field = textareaVariant
     ? <textarea className={autoGrow ? 'animal-input-field' : 'animal-input-field animal-input-field--textarea'} rows={autoGrow ? 1 : rows} value={val} placeholder={placeholder} disabled={disabled} readOnly={readOnly} onChange={(e) => setVal(e.target.value)} />
-    : <input className="animal-input-field" type={type} value={val} placeholder={placeholder} disabled={disabled} readOnly={readOnly} onChange={(e) => setVal(e.target.value)} onKeyDown={(e) => onPressEnter && e.key === 'Enter' && onPressEnter(e)} />;
+    : <input className="animal-input-field" type={type} value={val} placeholder={placeholder} disabled={disabled} readOnly={readOnly} onChange={(e) => setVal(e.target.value)} />;
   return (
     <div className={`animal-input-wrap ${className}`}>
       {label && <span className="animal-input-label">{label}</span>}
@@ -551,7 +707,7 @@ const TITLE_SIZE_MAP = { small: 14, middle: 20, large: 34 };
 function TitleRibbon({ children, fontSize, color }) {
   const ribbonCls = ['animal-ribbon', color && color !== 'default' && `animal-ribbon-color-${color}`].filter(Boolean).join(' ');
   return (
-    <span className={ribbonCls} style={{ fontSize: `${fontSize}px` }}>
+    <span className={ribbonCls} style={{ fontSize: `var(--ribbon-font-size, ${fontSize}px)` }}>
       <span className="animal-ribbon-back animal-ribbon-back-left" aria-hidden="true" />
       <span className="animal-ribbon-back animal-ribbon-back-right" aria-hidden="true" />
       <span className="animal-ribbon-fold animal-ribbon-fold-left" aria-hidden="true" />
@@ -775,6 +931,9 @@ const STORAGE_KEY_S1 = 'work-report-section1';
 const STORAGE_KEY_S2 = 'work-report-section2';
 const STORAGE_KEY_S3 = 'work-report-section3';
 const STORAGE_KEY_S4 = 'work-report-section4';
+const REPORT_KEY_PREFIX = 'work-report-daily:';
+const REPORT_MIGRATION_KEY = 'work-report-daily-migrated';
+const EMPTY_REPORT = { name: '', s1: '', s2: [], s3: '', s4: ['', '', ''] };
 const STORAGE_KEY_PIN = 'work-report-sync-pin';
 const STORAGE_KEY_UPDATED = 'work-report-updated-at';
 const SYNC_API = '/api/sync';
@@ -783,20 +942,13 @@ function validateSyncPin(pin) {
   return /^[a-zA-Z0-9]{4,32}$/.test(pin);
 }
 
-async function apiFetchSync(pin, options = {}) {
-  const res = await fetch(SYNC_API, {
+async function apiFetchSync(pin, query, options = {}) {
+  const res = await fetch(`${SYNC_API}?${new URLSearchParams(query)}`, {
     ...options,
     headers: { ...(options.headers || {}), 'X-Sync-Pin': pin },
   });
   const json = await res.json().catch(() => ({}));
   return { res, json };
-}
-
-function buildSyncRecord(name, s1, s2, s3, s4) {
-  return {
-    data: { name, s1, s2, s3, s4 },
-    updatedAt: new Date().toISOString(),
-  };
 }
 
 function loadCachedText(key, fallback) {
@@ -823,11 +975,125 @@ function formatDateISO(iso) {
   return `${y}年${m}月${d}日`;
 }
 
-function todayISO() {
-  const d = new Date();
+function toDateISO(d = new Date()) {
+  const year = String(d.getFullYear()).padStart(4, '0');
   const m = String(d.getMonth() + 1).padStart(2, '0');
   const day = String(d.getDate()).padStart(2, '0');
-  return `${d.getFullYear()}-${m}-${day}`;
+  return `${year}-${m}-${day}`;
+}
+
+function isDateISO(iso) {
+  return /^(?!0000)\d{4}-\d{2}-\d{2}$/.test(iso) && toDateISO(new Date(`${iso}T12:00:00`)) === iso;
+}
+
+function readReportRecord(raw) {
+  try {
+    const record = typeof raw === 'string' ? JSON.parse(raw) : raw;
+    const updatedAt = Date.parse(record?.updatedAt);
+    if (!record?.data || !Number.isFinite(updatedAt)) return null;
+    const { name, s1, s2, s3, s4 } = record.data;
+    if (![name, s1, s3].every((value) => typeof value === 'string')) return null;
+    if (![s2, s4].every((items) => Array.isArray(items) && items.every((item) => typeof item === 'string'))) return null;
+    return { data: { name, s1, s2, s3, s4 }, updatedAt: new Date(updatedAt).toISOString() };
+  } catch {
+    return null;
+  }
+}
+
+function loadReportHistory(initialDate, legacyUpdatedAt) {
+  const reports = {};
+  const defaultName = loadCachedText(STORAGE_KEY, '');
+  try {
+    for (const key of Object.keys(localStorage)) {
+      if (!key.startsWith(REPORT_KEY_PREFIX)) continue;
+      const date = key.slice(REPORT_KEY_PREFIX.length);
+      const record = readReportRecord(localStorage.getItem(key));
+      if (record && isDateISO(date)) reports[date] = record;
+    }
+  } catch {}
+
+  const migrate = !loadCachedText(REPORT_MIGRATION_KEY, '');
+  let legacy = null;
+  if (migrate && Object.keys(reports).length === 0) {
+    const data = {
+      name: defaultName,
+      s1: loadCachedText(STORAGE_KEY_S1, '暂无'),
+      s2: loadCachedList(STORAGE_KEY_S2, []),
+      s3: loadCachedText(STORAGE_KEY_S3, '暂无'),
+      s4: loadCachedList(STORAGE_KEY_S4, EMPTY_REPORT.s4),
+    };
+    const hasDraft = data.name || data.s1 !== '暂无' || data.s2.length || data.s3 !== '暂无' ||
+      data.s4.length !== EMPTY_REPORT.s4.length || data.s4.some(Boolean);
+    if (hasDraft) {
+      const previousTime = Date.parse(legacyUpdatedAt);
+      legacy = { data, updatedAt: new Date(Number.isFinite(previousTime) ? previousTime : Date.now()).toISOString() };
+      reports[initialDate] = legacy;
+    }
+  }
+  return { reports, defaultName, legacy, migrate };
+}
+
+function useReportHistory(initialDate, legacyUpdatedAt) {
+  const [initial] = useState(() => loadReportHistory(initialDate, legacyUpdatedAt));
+  const [reports, setReports] = useState(initial.reports);
+  const [defaultName, setDefaultName] = useState(initial.defaultName);
+  const [failedDates, setFailedDates] = useState(() => new Set());
+  const latest = useRef(initial.reports);
+
+  const applyRecord = useCallback((date, record) => {
+    latest.current = { ...latest.current, [date]: record };
+    setReports(latest.current);
+  }, []);
+
+  const saveRecord = useCallback((date, record) => {
+    if (latest.current[date]?.updatedAt > record.updatedAt) return;
+    applyRecord(date, record);
+    let failed = false;
+    try {
+      localStorage.setItem(REPORT_KEY_PREFIX + date, JSON.stringify(record));
+    } catch {
+      failed = true;
+    }
+    setFailedDates((previous) => {
+      if (previous.has(date) === failed) return previous;
+      const next = new Set(previous);
+      if (failed) next.add(date);
+      else next.delete(date);
+      return next;
+    });
+    return !failed;
+  }, [applyRecord]);
+
+  useEffect(() => {
+    if (!initial.migrate) return;
+    if (initial.legacy && !saveRecord(initialDate, initial.legacy)) return;
+    try { localStorage.setItem(REPORT_MIGRATION_KEY, '1'); } catch {}
+  }, [initial, initialDate, saveRecord]);
+
+  useEffect(() => {
+    const syncTab = (event) => {
+      if (event.storageArea !== localStorage || !event.key?.startsWith(REPORT_KEY_PREFIX)) return;
+      const date = event.key.slice(REPORT_KEY_PREFIX.length);
+      const record = readReportRecord(event.newValue);
+      if (!record || !isDateISO(date) || latest.current[date]?.updatedAt >= record.updatedAt) return;
+      applyRecord(date, record);
+    };
+    window.addEventListener('storage', syncTab);
+    return () => window.removeEventListener('storage', syncTab);
+  }, [applyRecord]);
+
+  const editReport = (date, field, value) => {
+    const previous = latest.current[date];
+    const data = { ...(previous?.data || { ...EMPTY_REPORT, name: defaultName }), [field]: value };
+    const previousTime = previous ? Date.parse(previous.updatedAt) + 1 : 0;
+    const updatedAt = new Date(Math.max(Date.now(), previousTime)).toISOString();
+    if (saveRecord(date, { data, updatedAt }) && field === 'name') {
+      setDefaultName(value);
+      try { localStorage.setItem(STORAGE_KEY, value); } catch {}
+    }
+  };
+
+  return { reports, defaultName, failedDates, editReport, saveRecord };
 }
 
 function buildReport({ dateISO, name, section1, section2Items, section3, section4Items }) {
@@ -845,91 +1111,131 @@ function buildReport({ dateISO, name, section1, section2Items, section3, section
 
 const PREVIEW_PLACEHOLDER = '填写左侧内容后，此处将实时呈现排版好的文本';
 
-function App() {
-  const [reportDate, setReportDate] = useState(todayISO);
-  const [name, setName] = useState(() => localStorage.getItem(STORAGE_KEY) || '');
-  const [s1, setS1] = useState(() => loadCachedText(STORAGE_KEY_S1, '暂无'));
-  const [s2, setS2] = useState(() => loadCachedList(STORAGE_KEY_S2, []));
-  const [s3, setS3] = useState(() => loadCachedText(STORAGE_KEY_S3, '暂无'));
-  const [s4, setS4] = useState(() => loadCachedList(STORAGE_KEY_S4, ['', '', '']));
-  const [copied, setCopied] = useState(false);
-  const [syncPin, setSyncPin] = useState(() => localStorage.getItem(STORAGE_KEY_PIN) || '');
-  const [pinInput, setPinInput] = useState('');
-  const [syncStatus, setSyncStatus] = useState('idle');
-  const syncReady = useRef(false);
-  const pushTimer = useRef(null);
+function useCloudHistory({ syncPin, initialDate, reportDate, reports, saveRecord, setSyncStatus, attempt }) {
+  const [cloud, setCloud] = useState(null);
+  const cloudDates = cloud?.pin === syncPin ? cloud.dates : null;
+  const remoteVersion = cloudDates?.[reportDate];
+  const loadingReport = Boolean(remoteVersion && remoteVersion > (reports[reportDate]?.updatedAt || ''));
 
-  const applySyncData = useCallback((data) => {
-    if (!data) return;
-    if (data.name != null) setName(data.name);
-    if (data.s1 != null) setS1(data.s1);
-    if (Array.isArray(data.s2)) setS2(data.s2);
-    if (data.s3 != null) setS3(data.s3);
-    if (Array.isArray(data.s4)) setS4(data.s4);
+  const rememberVersion = useCallback((pin, date, updatedAt) => {
+    setCloud((current) => {
+      if (current?.pin !== pin || current.dates[date] >= updatedAt) return current;
+      return { pin, dates: { ...current.dates, [date]: updatedAt } };
+    });
   }, []);
 
-  const pullFromCloud = useCallback(async (pin) => {
-    const { res, json } = await apiFetchSync(pin);
-    if (!res.ok) throw new Error(json.error || 'pull_failed');
-    const localUpdated = localStorage.getItem(STORAGE_KEY_UPDATED) || '';
-    if (json.data && (!localUpdated || !json.updatedAt || json.updatedAt >= localUpdated)) {
-      applySyncData(json.data);
-      if (json.updatedAt) localStorage.setItem(STORAGE_KEY_UPDATED, json.updatedAt);
-    }
-  }, [applySyncData]);
-
-  const pushToCloud = useCallback(async (pin) => {
-    const record = buildSyncRecord(name, s1, s2, s3, s4);
-    const { res, json } = await apiFetchSync(pin, {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(record),
-    });
-    if (res.status === 409) {
-      applySyncData(json.data);
-      if (json.updatedAt) localStorage.setItem(STORAGE_KEY_UPDATED, json.updatedAt);
-      setSyncStatus('conflict');
-      return;
-    }
-    if (!res.ok) throw new Error(json.error || 'push_failed');
-    localStorage.setItem(STORAGE_KEY_UPDATED, record.updatedAt);
-    setSyncStatus('saved');
-  }, [name, s1, s2, s3, s4, applySyncData]);
-
-  useEffect(() => { localStorage.setItem(STORAGE_KEY, name); }, [name]);
-  useEffect(() => { localStorage.setItem(STORAGE_KEY_S1, s1); }, [s1]);
-  useEffect(() => { localStorage.setItem(STORAGE_KEY_S2, JSON.stringify(s2)); }, [s2]);
-  useEffect(() => { localStorage.setItem(STORAGE_KEY_S3, s3); }, [s3]);
-  useEffect(() => { localStorage.setItem(STORAGE_KEY_S4, JSON.stringify(s4)); }, [s4]);
-
   useEffect(() => {
-    if (!syncPin) { syncReady.current = false; return; }
-    let cancelled = false;
-    (async () => {
+    setCloud(null);
+    if (!syncPin) return;
+    const controller = new AbortController();
+    const { signal } = controller;
+    const readIndex = async () => {
       setSyncStatus('syncing');
       try {
-        await pullFromCloud(syncPin);
-        if (!cancelled) { syncReady.current = true; setSyncStatus('idle'); }
+        const dates = {};
+        let cursor = '';
+        let legacy = null;
+        do {
+          const { res, json } = await apiFetchSync(syncPin, { history: '1', cursor }, { signal });
+          if (!res.ok || !json.dates) throw new Error('history_failed');
+          Object.assign(dates, json.dates);
+          legacy ||= json.legacy;
+          cursor = json.cursor;
+        } while (cursor && !signal.aborted);
+        if (signal.aborted) return;
+        const record = readReportRecord(legacy);
+        const local = readReportRecord(loadCachedText(REPORT_KEY_PREFIX + initialDate, null));
+        if (record && (!local || record.updatedAt > local.updatedAt)) saveRecord(initialDate, record);
+        setCloud({ pin: syncPin, dates });
+        setSyncStatus('idle');
       } catch {
-        if (!cancelled) { syncReady.current = true; setSyncStatus('error'); }
+        if (!signal.aborted) setSyncStatus('error');
       }
-    })();
-    return () => { cancelled = true; };
-  }, [syncPin, pullFromCloud]);
+    };
+    readIndex();
+    return () => controller.abort();
+  }, [syncPin, initialDate, saveRecord, setSyncStatus, attempt]);
 
   useEffect(() => {
-    if (!syncPin || !syncReady.current) return;
-    clearTimeout(pushTimer.current);
-    setSyncStatus('syncing');
-    pushTimer.current = setTimeout(async () => {
+    if (!syncPin || !loadingReport) return;
+    const controller = new AbortController();
+    const { signal } = controller;
+    const readDate = async () => {
+      setSyncStatus('syncing');
       try {
-        await pushToCloud(syncPin);
+        const { res, json } = await apiFetchSync(syncPin, { date: reportDate }, { signal });
+        if (signal.aborted) return;
+        const record = readReportRecord(json);
+        if (!res.ok || !record || record.updatedAt < remoteVersion) throw new Error('read_failed');
+        saveRecord(reportDate, record);
+        rememberVersion(syncPin, reportDate, record.updatedAt);
+        setSyncStatus('saved');
       } catch {
-        setSyncStatus('error');
+        if (!signal.aborted) setSyncStatus('error');
       }
-    }, 1200);
-    return () => clearTimeout(pushTimer.current);
-  }, [syncPin, name, s1, s2, s3, s4, pushToCloud]);
+    };
+    readDate();
+    return () => controller.abort();
+  }, [syncPin, reportDate, remoteVersion, loadingReport, saveRecord, rememberVersion, setSyncStatus]);
+
+  useEffect(() => {
+    if (!syncPin || !cloudDates) return;
+    const pending = Object.entries(reports).find(([date, record]) => record.updatedAt > (cloudDates[date] || ''));
+    if (!pending) return;
+    const [date, record] = pending;
+    const controller = new AbortController();
+    const { signal } = controller;
+    const push = async () => {
+      setSyncStatus('syncing');
+      try {
+        const { res, json } = await apiFetchSync(syncPin, { date }, {
+          signal,
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(record),
+        });
+        if (signal.aborted) return;
+        if (res.status === 409) {
+          const conflict = readReportRecord(json);
+          if (!conflict) throw new Error('invalid_conflict');
+          saveRecord(date, conflict);
+          rememberVersion(syncPin, date, conflict.updatedAt);
+          setSyncStatus('conflict');
+          return;
+        }
+        if (!res.ok) throw new Error('push_failed');
+        rememberVersion(syncPin, date, record.updatedAt);
+        setSyncStatus('saved');
+      } catch {
+        if (!signal.aborted) setSyncStatus('error');
+      }
+    };
+    const timer = setTimeout(push, Math.max(1200 - (Date.now() - Date.parse(record.updatedAt)), 0));
+    return () => { clearTimeout(timer); controller.abort(); };
+  }, [syncPin, cloudDates, reports, saveRecord, rememberVersion, setSyncStatus]);
+
+  return { cloudDates, loadingReport };
+}
+
+function App() {
+  const [initialDate] = useState(toDateISO);
+  const [reportDate, setReportDate] = useState(initialDate);
+  const { reports, defaultName, failedDates, editReport, saveRecord } = useReportHistory(initialDate, loadCachedText(STORAGE_KEY_UPDATED, ''));
+  const { name, s1, s2, s3, s4 } = reports[reportDate]?.data || { ...EMPTY_REPORT, name: defaultName };
+  const saveFailed = failedDates.has(reportDate);
+  const [copied, setCopied] = useState(false);
+  const [syncPin, setSyncPin] = useState(() => loadCachedText(STORAGE_KEY_PIN, ''));
+  const [pinInput, setPinInput] = useState('');
+  const [syncStatus, setSyncStatus] = useState('idle');
+  const [syncAttempt, setSyncAttempt] = useState(0);
+  const { cloudDates, loadingReport } = useCloudHistory({ syncPin, initialDate, reportDate, reports, saveRecord, setSyncStatus, attempt: syncAttempt });
+  const savedDates = useMemo(() => new Set([...Object.keys(reports), ...Object.keys(cloudDates || {})]), [reports, cloudDates]);
+  const retrySync = () => setSyncAttempt((previous) => previous + 1);
+  const editField = (field, value) => {
+    if (!loadingReport) editReport(reportDate, field, value);
+  };
+  const setS2 = (value) => editField('s2', value);
+  const setS4 = (value) => editField('s4', value);
 
   const enableSync = () => {
     const pin = pinInput.trim();
@@ -947,7 +1253,6 @@ function App() {
     setSyncPin('');
     setPinInput('');
     setSyncStatus('idle');
-    syncReady.current = false;
   };
 
   const syncStatusText = {
@@ -981,6 +1286,11 @@ function App() {
 
   const [s4DragIndex, setS4DragIndex] = useState(null);
   const [s4DropIndex, setS4DropIndex] = useState(null);
+  const selectDate = (date) => {
+    setS4DragIndex(null);
+    setS4DropIndex(null);
+    setReportDate(date);
+  };
 
   const addS4 = () => setS4([...s4, '']);
   const updS4 = (i, v) => { const n = [...s4]; n[i] = v; setS4(n); };
@@ -1008,81 +1318,88 @@ function App() {
         <div className="page-main">
           <div className="input-column">
             <div className="basic-row">
-              <DateInput size="middle" value={reportDate} onChange={(e) => setReportDate(e.target.value)} />
-              <Input size="middle" placeholder="请输入姓名" value={name} onChange={(e) => setName(e.target.value)} allowClear />
+              <DateInput value={reportDate} onChange={selectDate} savedDates={savedDates} />
+              <Input size="middle" placeholder="请输入姓名" value={name} onChange={(e) => editField('name', e.target.value)} allowClear disabled={loadingReport} />
+              <span role="status" className={`report-save-status${saveFailed || (loadingReport && syncStatus === 'error') ? ' report-save-status--error' : ''}`}>
+                {loadingReport ? (syncStatus === 'error' ? '日报加载失败' : '正在加载云端日报…') :
+                  saveFailed ? '本机保存失败，内容暂留在当前页面' : reports[reportDate] ? '已自动保存到本机' : '编辑后自动保存'}
+                {loadingReport && syncStatus === 'error' && <Button type="text" size="small" onClick={retrySync}>重试</Button>}
+              </span>
             </div>
-            <div className="section-block">
-              <Card pattern="app-green" className="section-card-scroll">
-                <div className="section-label">四、日常工作汇报</div>
-                <div className={`item-list s4-list${s4.length > 4 ? ' scrollable-list scrollable-list--active' : ''}`}>
-                  {s4.map((item, i) => (
-                    <div
-                      className={`list-row${s4DragIndex === i ? ' list-row--dragging' : ''}${s4DropIndex === i && s4DragIndex !== i ? ' list-row--drag-over' : ''}`}
-                      key={i}
-                      onDragOver={(e) => { e.preventDefault(); e.dataTransfer.dropEffect = 'move'; setS4DropIndex(i); }}
-                      onDragLeave={() => setS4DropIndex((prev) => (prev === i ? null : prev))}
-                      onDrop={(e) => {
-                        e.preventDefault();
-                        const from = Number(e.dataTransfer.getData('text/plain'));
-                        reorderS4(from, i);
-                        setS4DragIndex(null);
-                        setS4DropIndex(null);
-                      }}
-                    >
-                      <button
-                        type="button"
-                        className="list-row-drag"
-                        draggable
-                        aria-label="拖动排序"
-                        onDragStart={(e) => {
-                          e.dataTransfer.setData('text/plain', String(i));
-                          e.dataTransfer.effectAllowed = 'move';
-                          setS4DragIndex(i);
+            <fieldset className="report-editor" disabled={loadingReport} aria-label="日报内容">
+              <div className="section-block">
+                <Card pattern="app-green" className="section-card-scroll">
+                  <div className="section-label">四、日常工作汇报</div>
+                  <div className={`item-list s4-list${s4.length > 4 ? ' scrollable-list scrollable-list--active' : ''}`}>
+                    {s4.map((item, i) => (
+                      <div
+                        className={`list-row${s4DragIndex === i ? ' list-row--dragging' : ''}${s4DropIndex === i && s4DragIndex !== i ? ' list-row--drag-over' : ''}`}
+                        key={i}
+                        onDragOver={(e) => { e.preventDefault(); e.dataTransfer.dropEffect = 'move'; setS4DropIndex(i); }}
+                        onDragLeave={() => setS4DropIndex((prev) => (prev === i ? null : prev))}
+                        onDrop={(e) => {
+                          e.preventDefault();
+                          const from = Number(e.dataTransfer.getData('text/plain'));
+                          reorderS4(from, i);
+                          setS4DragIndex(null);
+                          setS4DropIndex(null);
                         }}
-                        onDragEnd={() => { setS4DragIndex(null); setS4DropIndex(null); }}
                       >
-                        <span>⋮</span><span>⋮</span>
-                      </button>
-                      <Input size="middle" autoGrow placeholder={`工作内容 ${i + 1}`} value={item} onChange={(e) => updS4(i, e.target.value)} />
-                      <Button type="text" size="small" onClick={() => setS4(s4.filter((_, j) => j !== i))} aria-label="删除"><ItemIcon item={490} size={28} /></Button>
-                    </div>
-                  ))}
-                </div>
-                <div className="list-actions"><Button type="dashed" size="middle" onClick={addS4}>+ 添加工作</Button></div>
-              </Card>
-            </div>
+                        <button
+                          type="button"
+                          className="list-row-drag"
+                          draggable
+                          aria-label="拖动排序"
+                          onDragStart={(e) => {
+                            e.dataTransfer.setData('text/plain', String(i));
+                            e.dataTransfer.effectAllowed = 'move';
+                            setS4DragIndex(i);
+                          }}
+                          onDragEnd={() => { setS4DragIndex(null); setS4DropIndex(null); }}
+                        >
+                          <span>⋮</span><span>⋮</span>
+                        </button>
+                        <Input size="middle" autoGrow placeholder={`工作内容 ${i + 1}`} value={item} onChange={(e) => updS4(i, e.target.value)} />
+                        <Button type="text" size="small" onClick={() => setS4(s4.filter((_, j) => j !== i))} aria-label="删除"><ItemIcon item={490} size={28} /></Button>
+                      </div>
+                    ))}
+                  </div>
+                  <div className="list-actions"><Button type="dashed" size="middle" onClick={addS4}>+ 添加工作</Button></div>
+                </Card>
+              </div>
 
-            <div className="section-block">
-              <Card pattern="app-yellow" className="section-card-scroll">
-                <div className="section-label">二、重点工作事项</div>
-                <div className="item-list scrollable-list s2-grid">
-                  {s2.length === 0 ? (
-                    <div className="item-list-empty s2-grid-empty">暂无项目，请点击下方添加</div>
-                  ) : s2.map((item, i) => (
-                    <div className="s2-grid-slot" key={i}>
-                      <Input size="middle" placeholder={`项目 ${i + 1}`} value={item} onChange={(e) => updS2(i, e.target.value)} />
-                      <Button type="text" size="small" onClick={() => setS2(s2.filter((_, j) => j !== i))} aria-label="删除"><ItemIcon item={490} size={28} /></Button>
-                    </div>
-                  ))}
-                </div>
-                <div className="list-actions"><Button type="dashed" size="middle" onClick={addS2}>+ 添加项目</Button></div>
-              </Card>
-            </div>
+              <div className="section-block">
+                <Card pattern="app-yellow" className="section-card-scroll">
+                  <div className="section-label">二、重点工作事项</div>
+                  <div className="item-list scrollable-list s2-grid">
+                    {s2.length === 0 ? (
+                      <div className="item-list-empty s2-grid-empty">暂无项目，请点击下方添加</div>
+                    ) : s2.map((item, i) => (
+                      <div className="s2-grid-slot" key={i}>
+                        <Input size="middle" placeholder={`项目 ${i + 1}`} value={item} onChange={(e) => updS2(i, e.target.value)} />
+                        <Button type="text" size="small" onClick={() => setS2(s2.filter((_, j) => j !== i))} aria-label="删除"><ItemIcon item={490} size={28} /></Button>
+                      </div>
+                    ))}
+                  </div>
+                  <div className="list-actions"><Button type="dashed" size="middle" onClick={addS2}>+ 添加项目</Button></div>
+                </Card>
+              </div>
 
-            <div className="section-block">
-              <Card pattern="default">
-                <div className="section-label">一、领导安排工作</div>
-                <Input size="middle" value={s1} onChange={(e) => setS1(e.target.value)} placeholder="暂无" />
-              </Card>
-            </div>
+              <div className="section-block">
+                <Card pattern="default">
+                  <div className="section-label">一、领导安排工作</div>
+                  <Input size="middle" value={s1} onChange={(e) => editField('s1', e.target.value)} placeholder="暂无" />
+                </Card>
+              </div>
 
-            <div className="section-block">
-              <Card pattern="default">
-                <div className="section-label">三、需要协助的工作</div>
-                <Input size="middle" value={s3} onChange={(e) => setS3(e.target.value)} placeholder="暂无" />
-              </Card>
-            </div>
+              <div className="section-block">
+                <Card pattern="default">
+                  <div className="section-label">三、需要协助的工作</div>
+                  <Input size="middle" value={s3} onChange={(e) => editField('s3', e.target.value)} placeholder="暂无" />
+                </Card>
+              </div>
 
+            </fieldset>
           </div>
 
           <div className="output-column">
@@ -1091,7 +1408,8 @@ function App() {
               <span className="sync-bar-label">云端同步</span>
               {syncPin ? (
                 <>
-                  <span className={`sync-status ${syncStatusClass}`}>{syncStatusText || '已启用'}</span>
+                  <span role="status" className={`sync-status ${syncStatusClass}`}>{syncStatusText || '已启用'}</span>
+                  {syncStatus === 'error' && !loadingReport && <Button type="default" size="small" onClick={retrySync}>重试同步</Button>}
                   <Button type="default" size="small" onClick={disableSync}>退出同步</Button>
                 </>
               ) : (
@@ -1117,14 +1435,14 @@ function App() {
                 <textarea
                   className="preview-area"
                   readOnly
-                  value={preview}
-                  placeholder={PREVIEW_PLACEHOLDER}
+                  value={loadingReport ? '' : preview}
+                  placeholder={loadingReport ? '正在加载云端日报…' : PREVIEW_PLACEHOLDER}
                 />
               </div>
             </div>
             <div className="output-actions">
               <Tooltip title="复制后粘贴到微信群即可" placement="top">
-                <Button type="primary" size="large" block onClick={copy}><Icon name="copy" size={16} color="#794f27" /> 一键复制</Button>
+                <Button type="primary" size="large" block disabled={loadingReport} onClick={copy}><Icon name="copy" size={16} color="#794f27" /> 一键复制</Button>
               </Tooltip>
               <span className={`copy-tip ${copied ? 'show' : ''}`}>已复制到剪贴板</span>
             </div>
