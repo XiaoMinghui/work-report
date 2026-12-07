@@ -130,6 +130,23 @@ html,#root{min-height:100%}
 .report-calendar .report-calendar-today{min-height:30px;padding:0 14px;border-radius:var(--r-pill);background:#e3edca;font-size:13px;font-weight:700}
 .report-save-status{justify-self:start;grid-column:1/-1;margin-top:-2px;padding:2px 10px;border-radius:var(--r-pill);background:var(--bg-content);font-size:12px}
 .report-save-status--error{color:#9a302c}
+.output-actions .report-export-trigger{margin-top:12px}
+.report-export-dialog{position:fixed;inset:0 0 auto;width:min(448px,calc(100% - 32px));max-height:calc(100dvh - 32px);margin:clamp(16px,9vh,72px) auto 0;padding:18px 20px 22px;overflow:visible;text-align:left;background:var(--bg-content);border:2px solid var(--border);border-radius:var(--r-lg);box-shadow:0 5px 0 var(--shadow-input),0 12px 32px rgba(61,52,40,0.22);color:var(--text-body)}
+.report-export-dialog::backdrop{background:rgba(48,50,29,0.35)}
+.report-export-title{margin:0 0 14px;color:var(--text);font-size:19px;font-weight:800}
+.report-export-range{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.report-export-range .animal-input-label{display:block;margin-bottom:4px}
+.report-export-range .report-date:last-child .report-calendar{left:auto;right:0}
+.report-export-range .report-calendar{width:min(320px,calc(100vw - 80px));max-height:max(120px,calc(100dvh - 240px));overflow-y:auto}
+.report-export-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:16px}
+.output-actions .report-export-actions .animal-btn{width:auto}
+.report-export-message{margin-top:8px;font-size:13px;color:#9a302c}
+@media (max-width:420px){
+  .report-export-dialog{margin-top:24px}
+  .report-export-range{grid-template-columns:minmax(0,1fr)}
+  .report-export-range .report-calendar{max-height:max(120px,calc(100dvh - 280px))}
+  .report-export-range .report-date:last-child .report-calendar{left:0;right:auto}
+}
 .report-editor{display:contents}
 @media (max-width:900px){
   body{padding:14px 18px 28px}
@@ -500,8 +517,9 @@ function shiftMonths(date, months) {
   return shiftDays(first, Math.min(date.getDate(), lastDay) - 1);
 }
 
-function DateInput({ value, onChange, savedDates }) {
+function DateInput({ value, onChange, savedDates, label, disabled }) {
   const panelId = useId();
+  const accessibleLabel = label || '选择日报日期';
   const wrapper = useRef(null);
   const trigger = useRef(null);
   const activeDay = useRef(null);
@@ -572,10 +590,11 @@ function DateInput({ value, onChange, savedDates }) {
         if (event.relatedTarget && !wrapper.current.contains(event.relatedTarget)) setOpen(false);
       }}
       onKeyDown={(event) => {
-        if (open && event.key === 'Escape') { event.stopPropagation(); close(); }
+        if (open && event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); close(); }
       }}>
-      <button type="button" ref={trigger} className="animal-input-affix animal-input-affix--middle report-date-trigger"
-        aria-label={`选择日报日期，${formatDateISO(value)}`} aria-haspopup="dialog" aria-expanded={open} aria-controls={open ? panelId : undefined}
+      {label && <span className="animal-input-label">{label}</span>}
+      <button type="button" ref={trigger} className="animal-input-affix animal-input-affix--middle report-date-trigger" disabled={disabled}
+        aria-label={`${accessibleLabel}，${formatDateISO(value)}`} aria-haspopup="dialog" aria-expanded={open} aria-controls={open ? panelId : undefined}
         onClick={() => {
           if (open) { close(); return; }
           moveFocus.current = true;
@@ -586,7 +605,7 @@ function DateInput({ value, onChange, savedDates }) {
         {value.replaceAll('-', '/')}
         <ItemIcon item={477} size={24} />
       </button>
-      {open && <div id={panelId} className="report-calendar" role="dialog" aria-label="选择日报日期">
+      {open && <div id={panelId} className="report-calendar" role="dialog" aria-label={accessibleLabel}>
         <div className="report-calendar-header">
           <button className="report-calendar-nav" type="button" aria-label={showMonths ? '上一年' : '上个月'} onClick={() => navigate(shiftMonths(current, showMonths ? -12 : -1))}>‹</button>
           <button className="report-calendar-heading" type="button" aria-label={showMonths ? `${year}年，返回日期` : `${year}年${month + 1}月，选择月份`}
@@ -933,7 +952,8 @@ const STORAGE_KEY_S3 = 'work-report-section3';
 const STORAGE_KEY_S4 = 'work-report-section4';
 const REPORT_KEY_PREFIX = 'work-report-daily:';
 const REPORT_MIGRATION_KEY = 'work-report-daily-migrated';
-const EMPTY_REPORT = { name: '', s1: '', s2: [], s3: '', s4: ['', '', ''] };
+const EMPTY_REPORT = { name: '', s1: '', s2: [], s3: '', s4: [''] };
+const LEGACY_EMPTY_WORK = ['', '', ''];
 const STORAGE_KEY_PIN = 'work-report-sync-pin';
 const STORAGE_KEY_UPDATED = 'work-report-updated-at';
 const SYNC_API = '/api/sync';
@@ -1020,10 +1040,10 @@ function loadReportHistory(initialDate, legacyUpdatedAt) {
       s1: loadCachedText(STORAGE_KEY_S1, '暂无'),
       s2: loadCachedList(STORAGE_KEY_S2, []),
       s3: loadCachedText(STORAGE_KEY_S3, '暂无'),
-      s4: loadCachedList(STORAGE_KEY_S4, EMPTY_REPORT.s4),
+      s4: loadCachedList(STORAGE_KEY_S4, LEGACY_EMPTY_WORK),
     };
     const hasDraft = data.name || data.s1 !== '暂无' || data.s2.length || data.s3 !== '暂无' ||
-      data.s4.length !== EMPTY_REPORT.s4.length || data.s4.some(Boolean);
+      data.s4.length !== LEGACY_EMPTY_WORK.length || data.s4.some(Boolean);
     if (hasDraft) {
       const previousTime = Date.parse(legacyUpdatedAt);
       legacy = { data, updatedAt: new Date(Number.isFinite(previousTime) ? previousTime : Date.now()).toISOString() };
@@ -1111,6 +1131,178 @@ function buildReport({ dateISO, name, section1, section2Items, section3, section
 
 const PREVIEW_PLACEHOLDER = '填写左侧内容后，此处将实时呈现排版好的文本';
 
+function previousMonthRange() {
+  const end = new Date();
+  end.setDate(0);
+  const start = shiftDays(end, 1 - end.getDate());
+  return { start: toDateISO(start), end: toDateISO(end) };
+}
+
+function isInReportRange(date, { start, end }) {
+  return date >= start && date <= end;
+}
+
+async function downloadReportWorkbook(entries, range) {
+  const excel = window.ExcelJS ?? await new Promise((resolve, reject) => {
+    const script = document.createElement('script');
+    script.src = 'assets/js/exceljs.min.js';
+    script.onload = () => {
+      if (window.ExcelJS) resolve(window.ExcelJS);
+      else reject(new Error('Excel writer unavailable'));
+    };
+    script.onerror = () => {
+      script.remove();
+      reject(new Error('Excel writer failed to load'));
+    };
+    document.head.appendChild(script);
+  });
+  const workbook = new excel.Workbook();
+  const sheet = workbook.addWorksheet('日报记录', { views: [{ state: 'frozen', ySplit: 1 }] });
+  const font = { name: 'Calibri', size: 10, color: { argb: 'FF3D3428' } };
+  const columns = [
+    ['日期', 14], ['姓名', 16], ['领导安排工作', 32],
+    ['重点工作事项', 42], ['需要协助的工作', 32], ['日常工作汇报', 54],
+  ];
+  sheet.columns = columns.map(([header, width]) => ({
+    header, width, style: { font, alignment: { vertical: 'top', wrapText: true } },
+  }));
+  sheet.getColumn(1).numFmt = 'yyyy-mm-dd';
+  for (const [date, { data }] of entries) {
+    const excelDate = date >= '1900-03-01' ? new Date(`${date}T00:00:00Z`) : date;
+    const priorities = data.s2.filter((item) => item.trim()).join('\n');
+    const dailyWork = data.s4.filter((item) => item.trim()).map((item, index) => `${index + 1}. ${item}`).join('\n');
+    sheet.addRow([excelDate, data.name, data.s1, priorities, data.s3, dailyWork]);
+  }
+  const header = sheet.getRow(1);
+  header.height = 24;
+  header.eachCell((cell) => {
+    cell.font = { ...font, bold: true };
+    cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFE3EDCA' } };
+    cell.alignment = { vertical: 'middle' };
+  });
+  sheet.autoFilter = `A1:F${sheet.rowCount}`;
+
+  const bytes = await workbook.xlsx.writeBuffer();
+  const url = URL.createObjectURL(new Blob([bytes], {
+    type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  }));
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = `日报记录_${range.start}_至_${range.end}.xlsx`;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+function ReportExport({ reports, savedDates, loadRecords }) {
+  const dialog = useRef(null);
+  const titleId = useId();
+  const [range, setRange] = useState(previousMonthRange);
+  const [message, setMessage] = useState('');
+  const [exporting, setExporting] = useState(false);
+  const invalidRange = range.start > range.end;
+
+  const openExport = () => {
+    setRange(previousMonthRange());
+    setMessage('');
+    dialog.current.showModal();
+  };
+
+  const changeDate = (field, value) => {
+    setRange((previous) => ({ ...previous, [field]: value }));
+    setMessage('');
+  };
+
+  const download = async () => {
+    if (exporting || invalidRange) return;
+    setExporting(true);
+    setMessage('');
+    try {
+      let source = reports;
+      if (loadRecords) {
+        try { source = await loadRecords(range); }
+        catch { setMessage('云端日报读取失败，请稍后重试'); return; }
+      }
+      const entries = Object.entries(source)
+        .filter(([date]) => isInReportRange(date, range))
+        .sort(([first], [second]) => first.localeCompare(second));
+      if (!entries.length) {
+        setMessage('所选日期内没有日报记录');
+        return;
+      }
+      await downloadReportWorkbook(entries, range);
+      dialog.current.close();
+    } catch {
+      setMessage('Excel 文件生成失败，请重试');
+    } finally {
+      setExporting(false);
+    }
+  };
+
+  return <>
+    <Button className="report-export-trigger" onClick={openExport} aria-haspopup="dialog">导出日报</Button>
+    <dialog ref={dialog} className="report-export-dialog" aria-labelledby={titleId}
+      onCancel={(event) => { if (exporting) event.preventDefault(); }}>
+      <h2 className="report-export-title" id={titleId}>导出日报</h2>
+      <div className="report-export-range">
+        <DateInput label="起始日期" value={range.start} onChange={(value) => changeDate('start', value)} savedDates={savedDates} disabled={exporting} />
+        <DateInput label="结束日期" value={range.end} onChange={(value) => changeDate('end', value)} savedDates={savedDates} disabled={exporting} />
+      </div>
+      {(invalidRange || message) && <p className="report-export-message" role="status">
+        {invalidRange ? '起始日期不能晚于结束日期' : message}
+      </p>}
+      <div className="report-export-actions">
+        <Button size="small" onClick={() => dialog.current.close()} disabled={exporting}>取消</Button>
+        <Button size="small" type="primary" onClick={download} disabled={exporting || invalidRange} aria-busy={exporting}>
+          {exporting ? '正在导出…' : '下载 Excel'}
+        </Button>
+      </div>
+    </dialog>
+  </>;
+}
+
+async function fetchCloudIndex(pin, signal) {
+  const dates = {};
+  let cursor = '';
+  let legacy = null;
+  do {
+    const { res, json } = await apiFetchSync(pin, { history: '1', cursor }, { signal });
+    if (!res.ok || !json.dates) throw new Error('history_failed');
+    for (const [date, updatedAt] of Object.entries(json.dates)) {
+      if (isDateISO(date) && Number.isFinite(Date.parse(updatedAt))) dates[date] = updatedAt;
+    }
+    legacy ||= readReportRecord(json.legacy);
+    cursor = json.cursor;
+  } while (cursor);
+  return { dates, legacy };
+}
+
+async function fetchCloudReport(pin, date, minimumVersion, signal) {
+  const { res, json } = await apiFetchSync(pin, { date }, { signal });
+  const record = readReportRecord(json);
+  if (!res.ok || !record || record.updatedAt < minimumVersion) throw new Error('read_failed');
+  return record;
+}
+
+async function loadCloudExport(pin, initialDate, reports, range) {
+  const signal = typeof AbortSignal.timeout === 'function' ? AbortSignal.timeout(30000) : undefined;
+  const { dates, legacy } = await fetchCloudIndex(pin, signal);
+  const records = { ...reports };
+  if (legacy && isInReportRange(initialDate, range) && legacy.updatedAt > (records[initialDate]?.updatedAt || '')) {
+    records[initialDate] = legacy;
+  }
+  const missing = Object.entries(dates).filter(([date, version]) =>
+    isInReportRange(date, range) && version > (records[date]?.updatedAt || ''));
+  const batchSize = 6;
+  for (let index = 0; index < missing.length; index += batchSize) {
+    await Promise.all(missing.slice(index, index + batchSize).map(async ([date, version]) => {
+      records[date] = await fetchCloudReport(pin, date, version, signal);
+    }));
+  }
+  return records;
+}
+
 function useCloudHistory({ syncPin, initialDate, reportDate, reports, saveRecord, setSyncStatus, attempt }) {
   const [cloud, setCloud] = useState(null);
   const cloudDates = cloud?.pin === syncPin ? cloud.dates : null;
@@ -1132,20 +1324,10 @@ function useCloudHistory({ syncPin, initialDate, reportDate, reports, saveRecord
     const readIndex = async () => {
       setSyncStatus('syncing');
       try {
-        const dates = {};
-        let cursor = '';
-        let legacy = null;
-        do {
-          const { res, json } = await apiFetchSync(syncPin, { history: '1', cursor }, { signal });
-          if (!res.ok || !json.dates) throw new Error('history_failed');
-          Object.assign(dates, json.dates);
-          legacy ||= json.legacy;
-          cursor = json.cursor;
-        } while (cursor && !signal.aborted);
+        const { dates, legacy } = await fetchCloudIndex(syncPin, signal);
         if (signal.aborted) return;
-        const record = readReportRecord(legacy);
         const local = readReportRecord(loadCachedText(REPORT_KEY_PREFIX + initialDate, null));
-        if (record && (!local || record.updatedAt > local.updatedAt)) saveRecord(initialDate, record);
+        if (legacy && (!local || legacy.updatedAt > local.updatedAt)) saveRecord(initialDate, legacy);
         setCloud({ pin: syncPin, dates });
         setSyncStatus('idle');
       } catch {
@@ -1163,10 +1345,8 @@ function useCloudHistory({ syncPin, initialDate, reportDate, reports, saveRecord
     const readDate = async () => {
       setSyncStatus('syncing');
       try {
-        const { res, json } = await apiFetchSync(syncPin, { date: reportDate }, { signal });
+        const record = await fetchCloudReport(syncPin, reportDate, remoteVersion, signal);
         if (signal.aborted) return;
-        const record = readReportRecord(json);
-        if (!res.ok || !record || record.updatedAt < remoteVersion) throw new Error('read_failed');
         saveRecord(reportDate, record);
         rememberVersion(syncPin, reportDate, record.updatedAt);
         setSyncStatus('saved');
@@ -1230,6 +1410,7 @@ function App() {
   const [syncAttempt, setSyncAttempt] = useState(0);
   const { cloudDates, loadingReport } = useCloudHistory({ syncPin, initialDate, reportDate, reports, saveRecord, setSyncStatus, attempt: syncAttempt });
   const savedDates = useMemo(() => new Set([...Object.keys(reports), ...Object.keys(cloudDates || {})]), [reports, cloudDates]);
+  const loadExportRecords = syncPin ? (range) => loadCloudExport(syncPin, initialDate, reports, range) : undefined;
   const retrySync = () => setSyncAttempt((previous) => previous + 1);
   const editField = (field, value) => {
     if (!loadingReport) editReport(reportDate, field, value);
@@ -1444,6 +1625,7 @@ function App() {
               <Tooltip title="复制后粘贴到微信群即可" placement="top">
                 <Button type="primary" size="large" block disabled={loadingReport} onClick={copy}><Icon name="copy" size={16} color="#794f27" /> 一键复制</Button>
               </Tooltip>
+              <ReportExport reports={reports} savedDates={savedDates} loadRecords={loadExportRecords} />
               <span className={`copy-tip ${copied ? 'show' : ''}`}>已复制到剪贴板</span>
             </div>
           </div>
